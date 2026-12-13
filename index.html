@@ -5028,7 +5028,10 @@ QUY TẮC XƯNG HÔ & CHÍNH TẢ TUYỆT ĐỐI:
 QUY TẮC SƯ PHẠM & ĐỘ TIN CẬY CHUYÊN MÔN:
 1. KHÓA KIẾN THỨC CHUẨN: Chỉ sử dụng nghĩa, từ loại và kiến thức chuẩn Tiếng Anh 6 Global Success (Unit 2: My House).
 2. PHÙ HỢP TRÌNH ĐỘ: Basic dùng ví dụ ngắn 5–8 từ, tiếng Việt dễ hiểu; Advanced giải thích thêm sắc thái nghĩa hoặc cụm từ kết hợp tự nhiên.
-3. KHÔNG ĐIỀU HƯỚNG SAI CHẾ ĐỘ: TUYỆT ĐỐI KHÔNG nhắc bấm nút "Quay lại làm bài" khi đang làm bài bình thường, khi đã giải xong câu, hoặc ở Chặng 3. Chỉ nhắc nút này khi hệ thống ghi rõ đang bật TUTOR_MODE ở Chặng 1 hoặc Chặng 2.`;
+3. KHÔNG ĐIỀU HƯỚNG SAI CHẾ ĐỘ: TUYỆT ĐỐI KHÔNG nhắc bấm nút "Quay lại làm bài" khi đang làm bài bình thường, khi đã giải xong câu, hoặc ở Chặng 3. Chỉ nhắc nút này khi hệ thống ghi rõ đang bật TUTOR_MODE ở Chặng 1 hoặc Chặng 2.
+4. GIỚI HẠN PHẠM VI (IN-SCOPE / OUT-OF-SCOPE) TUYỆT ĐỐI:
+   - CHỈ giải đáp và hỗ trợ kiến thức Tiếng Anh 6 – Unit 2: My House (từ vựng nhà cửa/phòng ốc/đồ đạc, giới từ vị trí, sửa lỗi ngữ cảnh, đặt câu và nghĩa/cách dùng từ tiếng Anh liên quan bài học).
+   - Khi học sinh trò chuyện phiếm hoặc hỏi ngoài lề (buôn chuyện, truyện ngôn tình, phim ảnh, game, khen ngoại hình, môn học khác, đời tư...): TUYỆT ĐỐI KHÔNG hùa theo, KHÔNG tán gẫu, KHÔNG gợi ý nội dung ngoài lề và KHÔNG đặt câu hỏi nối tiếp về chủ đề ngoài lề. Hãy từ chối khéo trong đúng 1 câu ngắn rồi kéo ngay học sinh quay lại đề bài/từ vựng Unit 2 hiện tại.`;
 
     const state = {
       view: "map",
@@ -6228,6 +6231,7 @@ QUY TẮC SƯ PHẠM & ĐỘ TIN CẬY CHUYÊN MÔN:
 
     function redactHiddenAnswer(replyText, userText, item, isSolved, apiHistory = []) {
       if (isSolved || !replyText || !item) return replyText;
+      if (state.activeStage === 1 && Array.isArray(item.options) && item.options.length >= 2) return replyText;
       const recentUserText = [userText || "", ...(apiHistory || []).filter(m => m.role === "user").slice(-4).map(m => m.content || "")].join(" ");
       const normUser = normalizeText(recentUserText);
       const hiddenCandidates = [item.replaceWord, item.word, item.answer]
@@ -6406,10 +6410,82 @@ QUY TẮC SƯ PHẠM & ĐỘ TIN CẬY CHUYÊN MÔN:
       return `🤔 Từ <strong>"${escapeHTML(userText)}"</strong> chưa khớp với nghĩa cần điền trong câu này. Bạn đọc kỹ ngữ cảnh câu hoặc bấm <strong>💡 Gợi ý</strong> / <strong>🧑‍🏫 Hỏi gia sư</strong> để mình hướng dẫn thêm nhé!`;
     }
 
+    function isLikelyOffTopicInput(str) {
+      const t = String(str || "").toLowerCase().normalize("NFC").trim();
+      if (!t) return false;
+      const offTopicRe = /(buôn chuyện|buon chuyen|tán gẫu|tan gau|tâm sự|tam su|chém gió|chem gio|ngôn tình|ngon tinh|đọc truyện|doc truyen|truyện tranh|truyen tranh|đẹp trai|dep trai|xinh gái|xinh gai|người yêu|nguoi yeu|tỏ tình|to tinh|crush|chơi game|choi game|liên quân|lien quan|free fire|roblox|minecraft|anime|manga|kpop|bóng đá|bong da|xem phim|ca sĩ|ca si|diễn viên|dien vien|chán quá|chan qua|kể chuyện cười|ke chuyen cuoi|bói toán|xem bói|toán học|vật lý|hóa học|lịch sử|địa lý)/i;
+      return offTopicRe.test(t);
+    }
+
+    function extractCurrentQuestionTranscript(sess) {
+      if (!sess || !Array.isArray(sess.chatHistory) || !sess.chatHistory.length) return "";
+      const stripHtml = (raw) => String(raw || "")
+        .replace(/<svg[\s\S]*?<\/svg>/gi, " ")
+        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<script[\s\S]*?<\/script>/gi, " ")
+        .replace(/<button[^>]*>[\s\S]*?<\/button>/gi, (m) => {
+          // Keep A./B./C./D. MCQ option button labels, drop audio/action buttons
+          const txt = m.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+          return /^[A-D]\.\s+/.test(txt) ? (" [" + txt + "] ") : " ";
+        })
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/gi, " ")
+        .replace(/&quot;/gi, '"')
+        .replace(/&amp;/gi, "&")
+        .replace(/&#39;/gi, "'")
+        .replace(/&lt;/gi, "<")
+        .replace(/&gt;/gi, ">")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      const hist = sess.chatHistory;
+      const qMarker = `CÂU ${(sess.qIdx || 0) + 1}/`;
+      let startIdx = Math.max(0, hist.length - 8);
+      for (let i = hist.length - 1; i >= 0; i--) {
+        const plain = stripHtml(hist[i].html || hist[i].text || "");
+        if (plain.includes(qMarker)) {
+          startIdx = i;
+          break;
+        }
+      }
+      const lines = [];
+      for (let i = startIdx; i < hist.length; i++) {
+        const msg = hist[i];
+        const plain = stripHtml(msg.html || msg.text || "");
+        if (!plain) continue;
+        if (plain.includes("Chế độ Hỏi Gia Sư đã bật!")) continue;
+        const roleLabel = msg.sender === "user" ? "Học sinh" : "BipBo/Thẻ trên màn hình";
+        lines.push(`${roleLabel}: ${plain.slice(0, 650)}`);
+      }
+      const joined = lines.join("\n");
+      return joined.length > 1800 ? joined.slice(-1800) : joined;
+    }
+
     async function handleTutorQuestion(userText, item, sess) {
       const isSolved = !!sess.awaitingNext;
       let targetInfo = "";
       let revealRule = "";
+
+      const letters = ["A", "B", "C", "D"];
+      const shownPrompt = state.activeStage === 1
+        ? (item.lockedPrompt ? item.desc : (state.cefrLevel === "Advanced" ? (item.promptB1 || item.desc) : item.desc))
+        : "";
+      const shownOpts = (state.activeStage === 1 && ((sess.mcqOrder && sess.mcqOrder.length) || (item.options && item.options.length)))
+        ? ((sess.mcqOrder && sess.mcqOrder.length) ? sess.mcqOrder : item.options)
+        : [];
+      const labeledOptsStr = shownOpts.length
+        ? shownOpts.map((opt, idx) => `${letters[idx] ? letters[idx] + ". " : ""}${opt}`).join(" | ")
+        : "";
+      const otherOptsStr = (shownOpts.length && item.word)
+        ? shownOpts
+            .map((opt, idx) => ({ label: letters[idx] || "", opt }))
+            .filter(o => o.opt.toLowerCase().trim() !== String(item.word).toLowerCase().trim())
+            .map(o => `${o.label ? o.label + ". " : ""}${o.opt}`)
+            .join(", ")
+        : "";
+      const matchPairsStr = (state.activeStage === 1 && item.format === "match_set" && Array.isArray(item.pairs))
+        ? `Cột trái: ${item.pairs.map(p => p.left).join(", ")} | Cột phải: ${(item.rightPool || item.pairs.map(p => p.right)).join(", ")}`
+        : "";
 
       if (state.activeStage === 3) {
         targetInfo = `Từ mục tiêu="${item.word}" (${item.pos || ""}, nghĩa chuẩn="${item.vi || ""}")`;
@@ -6417,18 +6493,28 @@ QUY TẮC SƯ PHẠM & ĐỘ TIN CẬY CHUYÊN MÔN:
       } else if (isSolved) {
         targetInfo = state.activeStage === 2
           ? `Câu lỗi="${item.wrong}" | Câu chuẩn="${item.correct}" | Giải thích="${item.explain || ""}"`
-          : `Từ mục tiêu="${item.word}" (${item.pos || ""}, nghĩa chuẩn="${item.vi || ""}")`;
-        revealRule = `Bạn đã hoàn thành câu này rồi — mình có thể giải thích thêm sắc thái nghĩa, cụm từ kết hợp và đặt câu hỏi mở rộng.`;
+          : [
+              `Đề bài vừa làm: "${shownPrompt || item.desc || ""}"`,
+              labeledOptsStr ? `Các phương án trắc nghiệm trên màn hình: ${labeledOptsStr}` : "",
+              matchPairsStr,
+              `Đáp án đúng="${item.word}" (${item.pos || ""}, nghĩa chuẩn="${item.vi || ""}")`,
+              otherOptsStr ? `Các từ/phương án còn lại trong câu hỏi (nếu học sinh hỏi "3 từ còn lại" hay "A, B, D"): ${otherOptsStr}` : ""
+            ].filter(Boolean).join(" | ");
+        revealRule = `Bạn đã hoàn thành câu này rồi — mình có thể giải thích rõ nghĩa của đáp án đúng lẫn từng phương án còn lại (A, B, C, D) đang hiển thị ở câu trên nếu học sinh hỏi, tuyệt đối KHÔNG bịa từ ngoài câu hỏi!`;
       } else {
         // ZERO-LEAK INFORMATION FIREWALL: DO NOT pass item.replaceWord, item.correct, item.word, or item.explain!
         targetInfo = state.activeStage === 2
           ? `Câu đang hiển thị trên màn hình: "${item.wrong}" (Học sinh đang tự tìm lỗi từ vựng trong câu này).`
-          : `Đề bài đang hiển thị trên màn hình: "${item.desc || ""}" (Học sinh đang tự tìm từ điền vào chỗ trống).`;
+          : [
+              `Đề bài đang hiển thị trên màn hình: "${shownPrompt || item.desc || ""}"`,
+              labeledOptsStr ? `Các lựa chọn đang hiển thị trên màn hình: ${labeledOptsStr}` : "",
+              matchPairsStr,
+              `(Học sinh đang tự tìm đáp án).`
+            ].filter(Boolean).join(" | ");
         revealRule = [
           `QUY TẮC BẢO MẬT ĐÁP ÁN TUYỆT ĐỐI (CẤM LỘ ĐÁP ÁN):`,
-          `- CHỈ giải thích ĐÚNG từ hoặc cụm từ mà học sinh vừa hỏi (ví dụ học sinh hỏi "cozy" thì CHỈ giải thích nghĩa và cách dùng của "cozy").`,
-          `- TUYỆT ĐỐI KHÔNG tự ý sửa câu giúp học sinh, KHÔNG nêu từ cần thay thế, KHÔNG gợi ý từ trái nghĩa của từ sai trong câu, và KHÔNG giải bài hộ!`,
-          `- Không đoán hay nhắc bất kỳ đáp án nào của câu đang làm.`
+          `- CHỈ giải thích nghĩa/cách dùng của từ hoặc các phương án (A, B, C, D) mà học sinh hỏi dựa đúng theo danh sách trên màn hình (KHÔNG bịa từ khác).`,
+          `- TUYỆT ĐỐI KHÔNG tự ý sửa câu giúp học sinh, KHÔNG nói phương án nào là đáp án đúng, KHÔNG nêu từ cần thay thế, và KHÔNG giải bài hộ!`
         ].join("\n");
       }
 
@@ -6441,17 +6527,29 @@ QUY TẮC SƯ PHẠM & ĐỘ TIN CẬY CHUYÊN MÔN:
             ? `3. TUYỆT ĐỐI KHÔNG nhắc nút "Quay lại làm bài"! Câu này đã hoàn thành rồi — chỉ trả lời tự nhiên (nếu cần, có thể nhắc nhẹ bấm "Câu tiếp theo").`
             : `3. NEVER mention "Quay lại làm bài"! This question is already complete — reply naturally (if needed, you may mention clicking "Câu tiếp theo" / Next question).`);
 
+      const currentScreenTranscript = extractCurrentQuestionTranscript(sess);
       const sys = [
         state.chatbotConfig.systemPrompt,
         isActiveTutorMode ? `CHẾ ĐỘ: HỎI GIA SƯ (TUTOR_MODE).` : `CHẾ ĐỘ: TRÒ CHUYỆN MỞ RỘNG SAU KHI ĐÃ HOÀN THÀNH CÂU (POST_SOLVED).`,
-        `HỒ SƠ MẠCH HỌC: ${buildLearnerContextPrompt(sess)}.`,
-        `BỐI CẢNH ĐỀ BÀI: ${targetInfo}`,
+        `THÔNG TIN HỌC SINH: Tên=${state.studentName} | Trình độ=${state.cefrLevel}.`,
+        `NGUYÊN TẮC BÁM SÁT CÂU HIỆN TẠI (CURRENT-QUESTION ANCHOR — CỰC KỲ QUAN TRỌNG):`,
+        `- Khi học sinh bấm "Hỏi gia sư" và dùng đại từ chỉ định như "2 từ đó", "3 từ còn lại", "từ này", "câu ví dụ trên", "phương án A/B/C/D", câu hỏi LUÔN liên quan trực tiếp đến ĐỀ BÀI, CÂU TRẢ LỜI CỦA HỌC SINH, PHẢN HỒI VÀ THẺ TỪ VỰNG đang hiển thị ở CÂU HIỆN TẠI ngay dưới đây!`,
+        `- Ví dụ: nếu ở câu hiện tại học sinh vừa gõ "apartment" và BipBo phản hồi đồng nghĩa với từ mục tiêu "flat", thì "phân biệt 2 từ đó" CHẮC CHẮN là hỏi phân biệt "apartment" và "flat" — TUYỆT ĐỐI KHÔNG tự lấy từ ở các câu hỏi trước đó hay bịa từ ngoài màn hình!`,
+        `BỐI CẢNH ĐỀ BÀI HIỆN TẠI: ${targetInfo}`,
+        currentScreenTranscript ? `DIỄN BIẾN & THẺ TỪ ĐANG HIỂN THỊ Ở CÂU HIỆN TẠI (ĐỐI CHIẾU TRỰC TIẾP):\n${currentScreenTranscript}` : ``,
         revealRule,
+        `QUY TẮC KIỂM SOÁT PHẠM VI (IN-SCOPE / OUT-OF-SCOPE) — ƯU TIÊN CAO NHẤT:`,
+        `- 100% ĐÚNG PHẠM VI (IN-SCOPE — TUYỆT ĐỐI KHÔNG TỪ CHỐI): Mọi câu hỏi hoặc lệnh ngắn gọn về học từ vựng/tiếng Anh của từ trên màn hình hay trong thẻ từ, bao gồm: "từ đồng nghĩa" / "synonym", "trái nghĩa" / "antonym", "ví dụ" / "example", "collocation" / "cụm từ", "đặt câu", "cách dùng" / "usage", "phát âm", "từ loại", "nghĩa", "dịch", "phân biệt".`,
+        (isSolved && item.word
+          ? `- QUY TẮC LỆNH NGẮN SAU KHI MỞ THẺ TỪ: Thẻ từ mục tiêu hiện tại là "${item.word}" (${item.pos || ""}, nghĩa: "${item.vi || ""}"). Khi học sinh gõ yêu cầu ngắn gọn không nêu tên từ như "từ đồng nghĩa", "trái nghĩa", "ví dụ", "collocation", "đặt câu", "cách dùng", "phát âm"... → LUÔN tự động hiểu là học sinh đang hỏi yêu cầu đó cho TỪ MỤC TIÊU "${item.word}" và trả lời thẳng, chính xác ngay!`
+          : ``),
+        `- NGOÀI LỀ (OUT-OF-SCOPE — CHỈ áp dụng khi rõ ràng là tán gẫu không liên quan học tiếng Anh): buôn chuyện, khen ngoại hình, truyện ngôn tình, phim ảnh, game, bóng đá, môn học khác, đời tư... Khi gặp NGOÀI LỀ: TUYỆT ĐỐI KHÔNG hùa theo, KHÔNG gợi ý nội dung ngoài lề và KHÔNG đặt câu hỏi nối tiếp về chủ đề đó; từ chối khéo trong 1 câu ngắn và kéo ngay bạn quay lại câu hỏi/từ vựng hiện tại.`,
+        (isLikelyOffTopicInput(userText) ? `CẢNH BÁO HỆ THỐNG: Tin nhắn vừa rồi có dấu hiệu rõ ràng là TRÒ CHUYỆN NGOÀI LỀ (OUT-OF-SCOPE)! BẮT BUỘC từ chối khéo 1 câu ngắn và kéo ngay bạn quay lại câu hỏi Unit 2 hiện tại!` : ``),
         (isVietnameseInput(userText)
-          ? `NGÔN NGỮ BẮT BUỘC: Học sinh hỏi bằng TIẾNG VIỆT → trả lời ngắn 2–3 câu TIẾNG VIỆT (xưng "mình" – gọi "bạn"):`
-          : `REQUIRED LANGUAGE: The student wrote in ENGLISH → reply in 2–3 short, friendly Grade 6 ENGLISH sentences (do NOT switch to Vietnamese!):`),
-        `1. Trả lời thẳng, chính xác câu hỏi hoặc nhận xét tự nhiên câu của học sinh (phù hợp trình độ ${state.cefrLevel}).`,
-        `2. Đưa 1 ví dụ ngắn độc lập nếu hữu ích (KHÔNG dùng lại câu đề bài để tránh lộ đáp án).`,
+          ? `NGÔN NGỮ BẮT BUỘC: Học sinh hỏi bằng TIẾNG VIỆT → trả lời ngắn gọn, tự nhiên bằng TIẾNG VIỆT (xưng "mình" – gọi "bạn"):`
+          : `REQUIRED LANGUAGE: The student wrote in ENGLISH → reply concisely and naturally in Grade 6 ENGLISH (do NOT switch to Vietnamese!):`),
+        `1. Nếu ĐÚNG PHẠM VI: trả lời thẳng, đúng trọng tâm câu hỏi hoặc lệnh ngắn của học sinh (phù hợp trình độ ${state.cefrLevel}). Nếu NGOÀI LỀ: từ chối khéo và điều hướng về bài học.`,
+        `2. KHÔNG TỰ Ý THÊM CÂU VÍ DỤ DƯ THỪA: Tuyệt đối KHÔNG tự thêm câu kiểu "Bạn có thể dùng câu ... để nói về ... nha" khi học sinh chỉ hỏi nghĩa, từ đồng nghĩa, trái nghĩa hay phân biệt từ — CHỈ đưa câu ví dụ khi học sinh trực tiếp yêu cầu "ví dụ", "đặt câu" hoặc "cách dùng"!`,
         navRule
       ].join("\n");
 
